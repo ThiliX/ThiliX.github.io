@@ -8,10 +8,12 @@ interface SectionProps {
   title: string
   lead?: string
   children: ReactNode
+  /** Rendered after the text column, at the full width of the page (e.g. the projects book). */
+  after?: ReactNode
   className?: string
 }
 
-export default function Section({ id, index, eyebrow, title, lead, children, className = '' }: SectionProps) {
+export default function Section({ id, index, eyebrow, title, lead, children, after, className = '' }: SectionProps) {
   const headingId = `${id}-heading`
   return (
     <section id={id} aria-labelledby={headingId} className={`py-20 sm:py-28 ${className}`}>
@@ -27,6 +29,7 @@ export default function Section({ id, index, eyebrow, title, lead, children, cla
         </Reveal>
         {children}
       </div>
+      {after}
     </section>
   )
 }

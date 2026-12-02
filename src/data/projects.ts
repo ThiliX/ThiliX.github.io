@@ -1,5 +1,8 @@
 /**
- * Projects shown in the "Projects" section.
+ * Projects shown in the "Projects" section (the projects book and the List view).
+ *
+ * Add a project with `npm run new-project` (guided), or by hand: see docs/ADDING-A-PROJECT.md.
+ * `npm run check-projects` checks this file; it also runs on every build, so mistakes never go live.
  *
  * - `featured: true` shows the project as a large, full-width card at the top. Keep this to 2–3 projects.
  * - `features` / `tech` are optional: empty lists are simply not shown.
@@ -11,6 +14,13 @@
  *   `image` is then used as its poster, and is all that reduced-motion visitors see until they press play.
  * - The technology filter shows every technology used by at least two projects.
  */
+export interface ProjectImage {
+  /** File in /public, without a leading slash. */
+  src: string
+  alt: string
+  caption: string
+}
+
 export interface ProjectLink {
   label: string
   href: string
@@ -29,6 +39,10 @@ export interface Project {
   imageAlt?: string
   /** Short muted demo clip (MP4) shown in place of the image; `image` becomes its poster. */
   video?: string
+  /** Extra screenshots, shown as small previews in the Codex (the book view). */
+  gallery?: ProjectImage[]
+  /** Short completion status, only where it is documented (e.g. in the project's README). */
+  status?: string
   repoUrl?: string
   demoUrl?: string
   /** Extra buttons, e.g. a second repository or a Docker Hub image. */
@@ -74,6 +88,24 @@ export const projects: Project[] = [
     tech: ['Java', 'Spring Boot', 'Python', 'FastAPI', 'PostgreSQL', 'pgvector', 'React', 'TypeScript', 'Docker', 'OpenTelemetry'],
     image: 'projects/servora-poster.webp',
     video: 'projects/servora-demo.mp4',
+    status: 'MVP complete',
+    gallery: [
+      {
+        src: 'projects/servora-widget.webp',
+        alt: "A customer on a demo shop's website asks about returns; the assistant answers from the shop's documents and lists its sources",
+        caption: 'Cited answer in the widget',
+      },
+      {
+        src: 'projects/servora-inbox-dark.webp',
+        alt: 'The team inbox in the dark theme, with a ticket taken over by a person',
+        caption: 'Team inbox, dark theme',
+      },
+      {
+        src: 'projects/servora-trace.webp',
+        alt: 'One request traced from the core API through the AI service, retrieval, database and model call',
+        caption: 'One question traced across services',
+      },
+    ],
     imageAlt:
       "Servora demo: a customer on a demo shop's website asks about returns and gets an answer citing the shop's returns policy, asks for a person, and an agent takes over and replies from the team inbox",
     repoUrl: 'https://github.com/ThiliX/Servora',

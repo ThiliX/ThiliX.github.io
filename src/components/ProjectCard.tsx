@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { usePlayWhenVisible } from '../hooks/usePlayWhenVisible'
 import { ArrowUpRight, ExternalLink, Star } from 'lucide-react'
 import type { Project } from '../data/projects'
 import { asset } from '../lib/asset'
@@ -10,22 +10,7 @@ import { GitHubIcon } from './BrandIcons'
  * scrolled away. Reduced-motion visitors see the poster and can press play themselves.
  */
 function ProjectVideo({ project }: { project: Project }) {
-  const ref = useRef<HTMLVideoElement>(null)
-  const [reduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
-
-  useEffect(() => {
-    const video = ref.current
-    if (!video || reduced) return
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) void video.play().catch(() => {})
-        else video.pause()
-      },
-      { threshold: 0.35 },
-    )
-    observer.observe(video)
-    return () => observer.disconnect()
-  }, [reduced])
+  const { ref, reducedMotion: reduced } = usePlayWhenVisible()
 
   return (
     <video

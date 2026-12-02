@@ -7,7 +7,7 @@ export default function Skills() {
   return (
     <Section
       id="skills"
-      index="02"
+      index="03"
       eyebrow="Skills & Technologies"
       title="What I work with"
       lead="The languages, frameworks and tools I use in my projects and coursework — growing as I learn."

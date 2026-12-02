@@ -42,6 +42,7 @@ This repository is the source of my portfolio site, which I designed, built and 
 | **Performance** | No UI or animation framework; ~64 KB of gzipped JavaScript; lazy-loaded WebP images |
 | **Accessibility** | Semantic sections, skip-to-content link, keyboard-friendly navigation, visible focus states, `prefers-reduced-motion` support |
 | **SEO & sharing** | Meta and Open Graph tags, a social preview image, JSON-LD `Person` data, and a `robots.txt` and `sitemap.xml` generated at build time |
+| **Projects book** | The Projects section opens as a magazine-style book with realistic page turns (StPageFlip): drag a corner, click an edge, swipe or use the arrow keys. It loads only when needed, and a List view switch shows the classic project cards. The optional page-turn sound uses real recorded page turns (by freesound_community on Pixabay) |
 | **Extras** | Light/dark theme with no flash on load, interactive dot-field background, technology filter for projects, custom 404 page |
 
 ---
@@ -54,6 +55,8 @@ Requires Node.js 20+.
 npm install        # install dependencies
 npm run dev        # dev server at http://localhost:5173
 npm run typecheck  # TypeScript check only
+npm run new-project     # add a project by answering a few questions
+npm run check-projects  # check src/data/projects.ts (also runs on every build)
 npm run build      # type-check + production build into dist/
 npm run preview    # serve the production build
 ```
@@ -71,17 +74,27 @@ npm run preview    # serve the production build
     ├── data/                # ← all content: profile, skills, projects, experience, navigation
     ├── sections/            # One component per page section (Hero, About, Skills, Projects, …)
     ├── components/          # Reusable UI: Navbar, ProjectCard, ContactForm, DotField, …
+    │   └── project-book/    # The projects book: page plan, page-flip wrapper, pages, styles
     ├── hooks/               # useTheme, useActiveSection
     ├── lib/asset.ts         # Resolves /public files against the base path
     └── main.tsx             # Shows the portfolio on "/" and the 404 page elsewhere
 ```
+
+### Adding a project
+
+```bash
+npm run new-project
+```
+
+Answer a few questions (paste a GitHub link to pre-fill most of them); it converts your screenshots to WebP,
+writes the entry and checks it. Full guide, a copy-paste template and tips: [docs/ADDING-A-PROJECT.md](docs/ADDING-A-PROJECT.md).
 
 ### Updating content
 
 Edit the files in `src/data/`; components rarely need to change.
 
 - **`profile.ts`**: intro, About text, roles, links, `photo`, `cvUrl` (put a PDF in `public/` to show a **Download CV** button) and `formEndpoint` (optional, e.g. Formspree; without it the contact form opens the visitor's email app).
-- **`projects.ts`**: one object per project. `featured: true` makes a large card. Screenshots go in `public/projects/` (16:10, e.g. 1600×1000 WebP), referenced without a leading slash. Empty `features` or `tech` lists are hidden.
+- **`projects.ts`**: one object per project. Each project also gets a two-page spread in the projects book automatically; optional `video`, `gallery` and `status` fields add a demo clip, preview images and a status line. `featured: true` makes a large card. Screenshots go in `public/projects/` (16:10, e.g. 1600×1000 WebP), referenced without a leading slash. Empty `features` or `tech` lists are hidden.
 - **`skills.ts`**: skill categories. Icons: `code`, `layout`, `server`, `database`, `tools`, `cloud`, `brain`, `mobile`.
 - **`experience.ts`**: education and workshops.
 - **Colours**: tokens at the top of `src/index.css` (`--accent` for the orange).
