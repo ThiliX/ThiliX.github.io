@@ -34,8 +34,10 @@
     #1c1d1f url('/book/desk.webp') center 30% / cover no-repeat;
 }
 .pb--compact {
-  height: min(172vw, calc(100svh - 4rem));
   min-height: 520px;
+}
+.pb--short {
+  min-height: 240px;
 }
 @media (max-width: 640px) {
   .pb {
@@ -45,12 +47,19 @@
       url('/book/desk-small.webp');
   }
 }
-/* Full-screen reading */
-.pb:fullscreen {
+/* Full-screen reading: real full screen, or covering the window where that isn't available (iPhone). */
+.pb.pb--full {
   height: 100vh;
+  height: 100dvh;
+  min-height: 0;
   max-height: none;
 }
-.pb:fullscreen .pb-stage {
+.pb.pb--full:not(:fullscreen) {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+}
+.pb--wide.pb--full .pb-stage {
   padding-top: 32px;
 }
 /* The book area: everything above the floating controls. */
@@ -313,19 +322,12 @@
   letter-spacing: 0.08em;
 }
 @media (max-width: 640px) {
-  .pb-chips {
-    flex: 0 1 auto;
-  }
   .pb-controls {
     bottom: 14px;
     gap: 4px;
   }
-  .pb-now,
   .pb-edge {
     display: none;
-  }
-  .pb-chip {
-    padding: 0 9px;
   }
 }
 
@@ -366,7 +368,7 @@
   flex-direction: column;
   padding: 2.1em 2em 1.6em 2.5em;
   font-family: var(--pb-sans);
-  font-size: clamp(13px, 2.85cqw, 17px);
+  font-size: clamp(13px, 2.85cqw, 20px);
   line-height: 1.5;
 }
 .pb-leaf--even .pb-leaf__inner,
@@ -794,7 +796,7 @@
   color: var(--pb-muted);
   font-size: 0.68em;
 }
-.pb-figure figcaption span {
+.pb-figure figcaption span:first-child {
   margin-right: 0.5em;
   color: var(--pb-red);
   font-family: var(--pb-mono);
@@ -1341,16 +1343,281 @@
 }
 @media (max-width: 640px) {
   .pb-pages__panel {
-    position: fixed;
-    right: 12px;
-    bottom: 84px;
-    left: 12px;
+    right: 0;
+    left: 0;
     width: auto;
   }
+}
+
+/* ---------- Touch, phones and tablets ---------- */
+
+/* Sideways swipes belong to the book; up/down scrolling and pinch-zoom stay with the browser. */
+.pb-mount,
+.pb-mount * {
+  touch-action: pan-y pinch-zoom;
+}
+.pb-coarse,
+.pb-pages__now {
+  display: none !important;
+}
+@media (pointer: coarse) {
+  .pb-coarse {
+    display: inline !important;
+  }
+  .pb-fine {
+    display: none !important;
+  }
+  /* Finger-sized targets */
+  .pb-round,
+  .pb-round--sm {
+    width: 44px;
+    height: 44px;
+  }
+  .pb-chip {
+    min-width: 38px;
+    height: 44px;
+    justify-content: center;
+  }
   .pb-pages__toggle {
-    width: 92px;
+    height: 44px;
+  }
+  .pb-pages__item {
+    padding-block: 12px;
+  }
+  /* The glow at the bottom shows there's more; a scrollbar would sit on the text. */
+  .pb-leaf__body {
+    scrollbar-width: none;
+  }
+  .pb-btn {
+    min-height: 42px;
+    padding-inline: 1.15em;
+  }
+}
+.pb-controls,
+.pb-figure__frame,
+.pb-thumbs button {
+  -webkit-tap-highlight-color: transparent;
+}
+@media (hover: none) {
+  /* Touch screens keep "hover" stuck on after a tap; cancel it, and react while pressed instead. */
+  .pb-round:hover:not(:disabled):not([aria-pressed='true']) {
+    border-color: rgb(255 255 255 / 0.16);
+    color: rgb(235 232 226 / 0.8);
+  }
+  .pb-chip:not(.pb-chip--on):hover {
+    background: transparent;
+  }
+  .pb-figure__frame:hover img,
+  .pb-figure__frame:hover video,
+  .pb-thumbs button:hover img {
+    transform: none;
+  }
+  .pb-round:active:not(:disabled),
+  .pb-btn:active,
+  .pb-toc__entry:active,
+  .pb-pages__toggle:active,
+  .pb-cover__open:active {
+    opacity: 0.65;
+  }
+}
+
+/* Controls: drop the name first, then the chapter buttons (the page list has every page). */
+@media (max-width: 1060px) {
+  .pb-now {
+    display: none;
+  }
+}
+@media (max-width: 880px) {
+  .pb-chips {
+    display: none;
+  }
+  .pb-controls {
+    width: min(100% - 24px, 520px);
+    gap: 6px;
+  }
+  .pb-pages {
+    position: static;
+    min-width: 0;
+    flex: 1;
+  }
+  .pb-pages__toggle {
+    width: 100%;
+    gap: 8px;
+    padding: 0 8px;
+  }
+  .pb-pages__now {
+    display: block !important;
+    min-width: 0;
+    overflow: hidden;
+    color: #fff;
+    font-family: var(--pb-sans);
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-overflow: ellipsis;
   }
   .pb-pages__toggle svg {
+    flex: none;
+  }
+  .pb-pages__panel {
+    right: 0;
+    left: 0;
+    bottom: calc(100% + 10px);
+    width: auto;
+    max-height: min(60svh, 480px);
+  }
+  .pb-pages__item {
+    font-size: 15px;
+  }
+}
+@media (max-width: 420px) {
+  .pb-pages__total {
     display: none;
+  }
+}
+.pb-pages__panel {
+  background: rgb(16 16 18 / 0.985);
+  overscroll-behavior: contain;
+}
+
+/* One page at a time: larger type that grows with the page. */
+.pb--compact .pb-leaf__inner {
+  font-size: clamp(14px, 3.1cqw, 21px);
+  padding: 1.5em 1.9em 1.1em 1.4em;
+}
+.pb--compact .pb-vert {
+  right: 0.55em;
+}
+.pb--compact .pb-leaf__foot,
+.pb--compact .pb-kicker,
+.pb--compact .pb-label,
+.pb--compact .pb-zoom,
+.pb--compact .pb-tags li {
+  font-size: max(11px, 0.66em);
+}
+.pb--compact .pb-figure figcaption,
+.pb--compact .pb-toc__kicker,
+.pb--compact .pb-toc__page,
+.pb--compact .pb-hint span {
+  font-size: max(12px, 0.74em);
+}
+.pb--compact .pb-btn {
+  font-size: max(13px, 0.82em);
+}
+.pb--compact .pb-toc__title {
+  white-space: normal;
+  line-height: 1.15;
+}
+.pb--compact .pb-bignum {
+  font-size: 4.6em;
+}
+.pb--compact .pb-feats li {
+  font-size: 0.9em;
+}
+.pb--compact .pb-story {
+  max-width: none;
+  font-size: 0.95em;
+}
+.pb--compact .pb-story::first-letter {
+  margin-top: 0.03em;
+  line-height: 0.76;
+}
+
+/* A soft glow at the bottom of a page that has more to scroll to; it fades out at the end. */
+.pb-leaf__body {
+  background:
+    linear-gradient(to top, var(--pb-ink) 40%, transparent) bottom / 100% 48px no-repeat local,
+    linear-gradient(to top, rgb(255 90 31 / 0.22), transparent) bottom / 100% 20px no-repeat scroll;
+}
+
+/* Phones held sideways: two wide, short pages with the controls in a column beside them. */
+.pb--short .pb-stage,
+.pb--short.pb--full .pb-stage {
+  padding: 14px 76px 16px 16px;
+}
+.pb--short .pb-chips,
+.pb--short .pb-now,
+.pb--short .pb-pages__now,
+.pb--short .pb-pages__total,
+.pb--short .pb-pages__toggle svg,
+.pb--short .pb-vert,
+.pb--short .pb-arc,
+.pb--short .pb-leaf__foot {
+  display: none !important;
+}
+.pb--short .pb-controls {
+  top: 50%;
+  right: 10px;
+  bottom: auto;
+  left: auto;
+  width: auto;
+  max-width: none;
+  flex-direction: column;
+  gap: 4px;
+  transform: translateY(-50%);
+}
+.pb--short .pb-round {
+  width: 40px;
+  height: 40px;
+}
+.pb--short .pb-pages {
+  position: static;
+  flex: none;
+}
+.pb--short .pb-pages__toggle {
+  width: 46px;
+  height: 36px;
+  padding: 0;
+  letter-spacing: 0;
+}
+.pb--short .pb-pages__panel {
+  top: 0;
+  right: calc(100% + 10px);
+  bottom: 0;
+  left: auto;
+  width: 290px;
+  max-height: none;
+}
+.pb--short .pb-leaf__inner {
+  padding: 1em 1.1em 0.6em !important;
+  font-size: 14px;
+}
+.pb--short .pb-bignum {
+  font-size: 3.2em;
+}
+.pb--short .pb-title {
+  font-size: 1.6em;
+}
+.pb--short .pb-figure {
+  margin-top: 0.7em;
+}
+.pb--short .pb-cover__sub {
+  margin-top: 2cqw;
+}
+.pb--short .pb-cover__open {
+  margin-top: 4cqw;
+}
+
+@media (max-height: 520px) {
+  .pb-lightbox {
+    padding: 12px 72px;
+  }
+  .pb-lightbox__figure {
+    gap: 6px;
+  }
+  .pb-lightbox__figure img,
+  .pb-lightbox__figure video {
+    max-height: calc(100svh - 56px);
+  }
+}
+.pb-lightbox {
+  overscroll-behavior: contain;
+  touch-action: pinch-zoom;
+}
+
+/* The site's "back to top" button steps aside while the book's controls are on screen. */
+@media (max-width: 1280px), (max-height: 520px) {
+  [data-book-controls] .back-to-top {
+    visibility: hidden;
   }
 }

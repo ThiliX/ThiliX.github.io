@@ -103,6 +103,7 @@ const BookContainer = forwardRef<BookHandle, Props>(function BookContainer(
     })
     pf.loadFromHTML(pageEls)
     host.style.minWidth = '0'
+    host.style.minHeight = '0' // phones held sideways are shorter than the library's minimum
 
     // A magazine has soft covers. StPageFlip forces the first and last pages to "hard" (rigid boards that
     // swing in exaggerated 3D, and drag the neighbouring page into a hard swing too, so pages looked
@@ -266,34 +267,124 @@ const BookContainer = forwardRef<BookHandle, Props>(function BookContainer(
     })
     pf.on('update', publish)
 
-    // Single-page (phone) mode: StPageFlip only completes a drag that leaves the page entirely, and its
-    // swipe detection misreads direction there. Handle swipes here instead, before the library sees
-    // them; taps still reach links and buttons, and vertical scrolling inside a page is untouched.
-    let touch: { x: number; y: number; t: number } | null = null
+    // Touch: the page follows the finger, and the library never sees the touch. Its own handling blocks
+    // scrolling everywhere on the book and misreads swipe direction in single-page mode. Sideways moves
+    // turn the page; up/down moves are left to the browser (CSS touch-action: pan-y), so both the website
+    // and long pages scroll normally. Taps still reach links and buttons.
+    const turner = pf.getFlipController() as unknown as FlipInternals & { start(p: Point): boolean }
+    const renderer = pf.getRender() as unknown as { finishAnimation(): void }
+    interface Touch0 {
+      x: number
+      y: number
+      t: number
+      /** 1 = forward, -1 = back, 0 = not decided yet. */
+      dir: 0 | 1 | -1
+      bottom: boolean
+      pos: Point
+      dx: number
+      speed: number
+      lastX: number
+      lastT: number
+    }
+    let touch: Touch0 | null = null
+    let lastTouchAt = 0
+
+    const settle = (complete: boolean) => {
+      const t = touch
+      touch = null
+      if (!t?.dir || reducedMotion || !turner.calc) return
+      const { pageWidth, height } = pf.getBoundsRect()
+      turner.animateFlippingTo(t.pos, { x: complete ? -pageWidth : pageWidth, y: t.bottom ? height : 0 }, complete)
+    }
     const onTouchStart = (e: TouchEvent) => {
-      if (pf.getOrientation() !== 'portrait' || e.touches.length !== 1) return
       e.stopPropagation()
-      touch = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() }
+      lastTouchAt = Date.now()
+      if (e.touches.length !== 1) return settle(false) // a second finger means pinch-zoom
+      const { clientX: x, clientY: y } = e.touches[0]
+      const now = performance.now()
+      touch = { x, y, t: now, dir: 0, bottom: true, pos: { x: 0, y: 0 }, dx: 0, speed: 0, lastX: x, lastT: now }
     }
     const onTouchMove = (e: TouchEvent) => {
-      if (touch) e.stopPropagation()
-    }
-    const onTouchEnd = (e: TouchEvent) => {
       if (!touch) return
       e.stopPropagation()
-      const end = e.changedTouches[0]
-      const dx = end.clientX - touch.x
-      const dy = end.clientY - touch.y
-      const quick = Date.now() - touch.t < 700
-      touch = null
-      if (quick && Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-        if (dx < 0) pf.flipNext(end.clientY - host.getBoundingClientRect().top > host.clientHeight / 2 ? 'bottom' : 'top')
-        else pf.flipPrev(end.clientY - host.getBoundingClientRect().top > host.clientHeight / 2 ? 'bottom' : 'top')
+      const p = e.touches[0]
+      const dx = p.clientX - touch.x
+      const dy = p.clientY - touch.y
+      const now = performance.now()
+      if (now > touch.lastT) touch.speed = 0.6 * ((p.clientX - touch.lastX) / (now - touch.lastT)) + 0.4 * touch.speed
+      touch.lastX = p.clientX
+      touch.lastT = now
+      touch.dx = dx
+      if (!touch.dir) {
+        if (Math.hypot(dx, dy) < 8) return
+        if (Math.abs(dx) < Math.abs(dy) * 1.2 || coverFlipRef.current) {
+          touch = null
+          return
+        }
+        const dir = dx < 0 ? 1 : -1
+        if (!reducedMotion) {
+          // Still turning from the last swipe? Land that page now, so quick swipes are never ignored.
+          renderer.finishAnimation()
+          const b = pf.getBoundsRect()
+          const host = mount.getBoundingClientRect()
+          touch.bottom = touch.y - host.top - b.top > b.height / 2
+          const started = turner.start({
+            x: dir === 1 ? b.left + b.pageWidth * 2 - 10 : 10,
+            y: b.top + (touch.bottom ? b.height - 2 : 1),
+          })
+          if (!started) {
+            touch = null // already at the first or last page
+            return
+          }
+          turner.setState('user_fold')
+        }
+        touch.dir = dir
       }
+      if (reducedMotion) return
+      const { pageWidth, height } = pf.getBoundsRect()
+      const moved = Math.max(0, -dx * touch.dir)
+      // One page on screen: the fold stays under the finger. Two pages: the corner does. Turning back with
+      // one page, the sheet is off the left edge until halfway, so start there: its edge follows the finger.
+      const portrait = pf.getOrientation() === 'portrait'
+      const from = portrait && touch.dir === -1 ? 0 : pageWidth - 2
+      const gain = portrait && touch.dir === 1 ? 1.8 : 1.15
+      const x = Math.max(-pageWidth + 2, from - moved * gain)
+      const lift = Math.min(height * 0.22, Math.max(2, moved * 0.16 + (touch.bottom ? -dy : dy) * 0.35))
+      touch.pos = { x, y: touch.bottom ? height - lift : lift }
+      turner.do(touch.pos)
+    }
+    const onTouchEnd = (e: TouchEvent) => {
+      lastTouchAt = Date.now()
+      if (!touch) return
+      e.stopPropagation()
+      const { dir, dx, speed } = touch
+      const { pageWidth } = pf.getBoundsRect()
+      const toward = -dx * dir
+      const flick = -speed * dir
+      // A quick flick turns the page; a slow drag must cross a third of it. Flicking back cancels.
+      const complete = dir !== 0 && flick > -0.15 && (toward > pageWidth * 0.33 || (flick > 0.3 && toward > 24))
+      if (reducedMotion && complete) {
+        touch = null
+        if (dir === 1) pf.flipNext()
+        else pf.flipPrev()
+        return
+      }
+      settle(complete)
+    }
+    const onTouchCancel = (e: TouchEvent) => {
+      e.stopPropagation()
+      settle(false)
+    }
+    // After a tap, phones send imitation mouse moves; without this they'd leave a page corner folded up.
+    const onGhostMouse = (e: MouseEvent) => {
+      if (Date.now() - lastTouchAt < 1000) e.stopImmediatePropagation()
     }
     mount.addEventListener('touchstart', onTouchStart, { capture: true, passive: true })
     mount.addEventListener('touchmove', onTouchMove, { capture: true, passive: true })
     mount.addEventListener('touchend', onTouchEnd, { capture: true, passive: true })
+    mount.addEventListener('touchcancel', onTouchCancel, { capture: true, passive: true })
+    window.addEventListener('mousemove', onGhostMouse, true)
+    mount.addEventListener('mousedown', onGhostMouse, true)
 
     // The library re-measures on window resize; read its new geometry once it has.
     let raf = 0
@@ -308,6 +399,9 @@ const BookContainer = forwardRef<BookHandle, Props>(function BookContainer(
       mount.removeEventListener('touchstart', onTouchStart, { capture: true })
       mount.removeEventListener('touchmove', onTouchMove, { capture: true })
       mount.removeEventListener('touchend', onTouchEnd, { capture: true })
+      mount.removeEventListener('touchcancel', onTouchCancel, { capture: true })
+      window.removeEventListener('mousemove', onGhostMouse, true)
+      mount.removeEventListener('mousedown', onGhostMouse, true)
       window.removeEventListener('resize', onResize)
       document.removeEventListener('fullscreenchange', onResize)
       cancelAnimationFrame(raf)
@@ -472,7 +566,7 @@ const TURN_MS = 1050
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
 const easeOut = (t: number) => 1 - (1 - t) ** 3
 
-type Pt = { x: number; y: number }
+type Point = { x: number; y: number }
 /** The parts of StPageFlip's internal Flip controller that naturalTurns() replaces (names verified in 2.0.7). */
 interface FlipInternals {
   calc: { getDirection(): number } | null
@@ -484,10 +578,10 @@ interface FlipInternals {
     clearShadow(): void
     getRect(): { pageWidth: number; height: number }
   }
-  do(p: Pt): void
+  do(p: Point): void
   setState(s: string): void
   reset(): void
-  animateFlippingTo(start: Pt, dest: Pt, isTurned: boolean, needReset?: boolean): void
+  animateFlippingTo(start: Point, dest: Point, isTurned: boolean, needReset?: boolean): void
 }
 
 /**
@@ -499,11 +593,15 @@ interface FlipInternals {
 function naturalTurns(pf: PageFlip, onTurnStart: () => void) {
   const fc = pf.getFlipController() as unknown as FlipInternals
   const original = fc.animateFlippingTo
-  fc.animateFlippingTo = function (start: Pt, dest: Pt, isTurned: boolean, needReset = true) {
+  fc.animateFlippingTo = function (start: Point, dest: Point, isTurned: boolean, needReset = true) {
     // The small corner fold shown on hover uses this too (without a reset). It must stay short, or it
     // keeps running after the visitor grabs the page and fights the drag; leave it to the library.
     if (!needReset) return original.call(this, start, dest, isTurned, needReset)
     const { pageWidth, height } = this.render.getRect()
+    // Turning back with one page showing: the first half of the path is off screen, so skip it.
+    if (isTurned && pf.getOrientation() === 'portrait' && this.calc?.getDirection() === 1 && start.x > 0) {
+      start = { x: -1, y: start.y }
+    }
     const released = pf.getState() === 'user_fold' // finishing a drag rather than a click or key
     const span = Math.min(1, Math.hypot(dest.x - start.x, dest.y - start.y) / (pageWidth * 2))
     const duration = TURN_MS * Math.max(released ? 0.3 : 0.55, span)
@@ -513,7 +611,7 @@ function naturalTurns(pf: PageFlip, onTurnStart: () => void) {
     // Arc: the corner bows toward the middle of the page (down from a top corner, up from a bottom one).
     const lift = (start.y < height / 2 ? 1 : -1) * height * 0.16 * span * (released ? 0.5 : 1)
     const ctrl = { x: (start.x + dest.x) / 2, y: (start.y + dest.y) / 2 + lift * 2 }
-    const point = (t: number): Pt => ({
+    const point = (t: number): Point => ({
       x: (1 - t) ** 2 * start.x + 2 * (1 - t) * t * ctrl.x + t ** 2 * dest.x,
       y: (1 - t) ** 2 * start.y + 2 * (1 - t) * t * ctrl.y + t ** 2 * dest.y,
     })

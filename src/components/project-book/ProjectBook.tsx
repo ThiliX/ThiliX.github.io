@@ -27,11 +27,25 @@ function renderPage(spec: PageSpec, index: number) {
   }
 }
 
-/** One page at a time on phones and tall screens (portrait tablets), where a spread would be tiny. */
-const isCompact = () => {
-  const w = window.innerWidth
-  const h = window.innerHeight
-  return w < 640 || (h > w * 1.15 && w < 1100)
+interface Layout {
+  /** compact: one page at a time (phones, portrait tablets). short: phones held sideways. */
+  mode: 'compact' | 'short' | 'wide'
+  /** Page height ÷ width, chosen so the page fills the space the device really has. */
+  ratio: number
+}
+
+const clamp = (min: number, n: number, max: number) => Math.min(max, Math.max(min, n))
+
+function getLayout(full: boolean): Layout {
+  // Unlike innerHeight, this doesn't change as a phone's address bar hides and shows.
+  const { clientWidth: w, clientHeight: h } = document.documentElement
+  const room = full ? h : h - 64 // the site header
+  const round = (n: number) => Math.round(n * 20) / 20
+  if (h < 520 && w > h) return { mode: 'short', ratio: round(clamp(0.7, (room - 22) / ((w - 92) / 2), 1.3)) }
+  if (w < 640 || (h > w * 1.15 && w < 1100)) {
+    return { mode: 'compact', ratio: round(clamp(1.3, (Math.max(room, 520) - 98) / (w - 24), 1.85)) }
+  }
+  return { mode: 'wide', ratio: 1.3 }
 }
 
 const LAST = pages.length - 1
@@ -48,13 +62,34 @@ export default function ProjectBook() {
   const [sound, setSound] = useState(loadSoundPreference)
   const soundRef = useRef(sound)
   soundRef.current = sound
-  const [compact, setCompact] = useState(isCompact)
+  const fullscreen = useFullscreen(rootRef)
+  const [layout, setLayout] = useState(() => getLayout(false))
+  const compact = layout.mode === 'compact'
   const pageRef = useRef(0)
 
   useEffect(() => {
-    const onResize = () => setCompact(isCompact())
+    const onResize = () =>
+      setLayout((prev) => {
+        const next = getLayout(fullscreen.on)
+        return next.mode === prev.mode && next.ratio === prev.ratio ? prev : next
+      })
+    onResize()
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
+  }, [fullscreen.on])
+
+  // The floating "back to top" button would sit on top of the book's controls; hide it meanwhile.
+  const controlsRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const controls = controlsRef.current
+    if (!controls) return
+    const root = document.documentElement
+    const io = new IntersectionObserver(([e]) => root.toggleAttribute('data-book-controls', e.isIntersecting))
+    io.observe(controls)
+    return () => {
+      io.disconnect()
+      root.removeAttribute('data-book-controls')
+    }
   }, [])
 
   const api = useMemo<BookApi>(
@@ -104,8 +139,6 @@ export default function ProjectBook() {
     if (sound) void preloadPageTurn()
   }, [sound])
 
-  const fullscreen = useFullscreen(rootRef)
-
   // On narrow screens the chapter buttons scroll sideways; keep the current one in view.
   const chipsRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -144,13 +177,13 @@ export default function ProjectBook() {
   return (
     <BookContext.Provider value={api}>
       <LightboxProvider>
-      <div ref={rootRef} className={`pb ${compact ? 'pb--compact' : ''}`} data-reduced-motion={reducedMotion || undefined}>
+      <div ref={rootRef} className={`pb pb--${layout.mode} ${fullscreen.on ? 'pb--full' : ''}`} data-reduced-motion={reducedMotion || undefined}>
         <div className="pb-stage">
           <BookContainer
-            key={compact ? 'compact' : 'wide'}
+            key={`${layout.mode}-${layout.ratio}`}
             ref={bookRef}
             pages={pages}
-            pageRatio={compact ? 1.55 : 1.3}
+            pageRatio={layout.ratio}
             singlePage={compact}
             startPage={pageRef.current}
             reducedMotion={reducedMotion}
@@ -161,7 +194,7 @@ export default function ProjectBook() {
           />
         </div>
 
-        <div className="pb-controls">
+        <div ref={controlsRef} className="pb-controls">
           <button type="button" className="pb-round" onClick={api.prev} disabled={book.page <= 0} aria-label="Previous page">
             <ArrowLeft aria-hidden="true" />
           </button>
@@ -212,7 +245,7 @@ export default function ProjectBook() {
           <span className="pb-now" aria-hidden="true" title={nowLabel}>
             {nowLabel}
           </span>
-          <PageMenu book={book} onGo={api.goTo} />
+          <PageMenu book={book} now={nowLabel} onGo={api.goTo} />
           <button
             type="button"
             className="pb-round pb-round--sm"
@@ -223,7 +256,6 @@ export default function ProjectBook() {
           >
             {sound ? <Volume2 aria-hidden="true" /> : <VolumeX aria-hidden="true" />}
           </button>
-          {fullscreen.supported && (
             <button
               type="button"
               className="pb-round pb-round--sm"
@@ -234,7 +266,6 @@ export default function ProjectBook() {
             >
               {fullscreen.on ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
             </button>
-          )}
           <button type="button" className="pb-round" onClick={api.next} disabled={book.page >= LAST} aria-label="Next page">
             <ArrowRight aria-hidden="true" />
           </button>
@@ -270,7 +301,7 @@ function pageLabel(spec: PageSpec): string {
  * The page count doubles as a menu of every page: spreads in the two-page view, single pages on
  * phones. Pick one to turn straight to it.
  */
-function PageMenu({ book, onGo }: { book: BookState; onGo: (page: number) => void }) {
+function PageMenu({ book, now, onGo }: { book: BookState; now: string; onGo: (page: number) => void }) {
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
@@ -326,8 +357,12 @@ function PageMenu({ book, onGo }: { book: BookState; onGo: (page: number) => voi
         aria-label={`Page ${book.page} of ${LAST}. Open the list of all pages`}
         onClick={() => setOpen((o) => !o)}
       >
-        <span>
-          {label} / {pad(LAST)}
+        <span className="pb-pages__now" aria-hidden="true">
+          {now}
+        </span>
+        <span className="pb-pages__count">
+          {label}
+          <span className="pb-pages__total"> / {pad(LAST)}</span>
         </span>
         <ChevronUp aria-hidden="true" className={open ? 'pb-pages__chev--open' : ''} />
       </button>
@@ -361,20 +396,45 @@ function PageMenu({ book, onGo }: { book: BookState; onGo: (page: number) => voi
   )
 }
 
-/** Full-screen reading: the whole desk takes over the screen; Esc (or the button) exits. */
+/**
+ * Full-screen reading: the whole desk takes over the screen; Esc (or the button) exits. iPhones can't put
+ * a page element in full screen, so there the desk covers the browser window instead.
+ */
 function useFullscreen(ref: React.RefObject<HTMLDivElement | null>) {
-  const supported = typeof document !== 'undefined' && Boolean(document.fullscreenEnabled)
-  const [on, setOn] = useState(false)
+  const [native, setNative] = useState(false)
+  const [cover, setCover] = useState(false)
   useEffect(() => {
-    const sync = () => setOn(document.fullscreenElement === ref.current && ref.current !== null)
+    const sync = () => setNative(document.fullscreenElement === ref.current && ref.current !== null)
     document.addEventListener('fullscreenchange', sync)
     return () => document.removeEventListener('fullscreenchange', sync)
   }, [ref])
+
+  useEffect(() => {
+    if (!cover) return
+    const { overflow } = document.body.style
+    document.body.style.overflow = 'hidden'
+    window.dispatchEvent(new Event('resize')) // the page library re-measures on resize
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCover(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.body.style.overflow = overflow
+      window.removeEventListener('keydown', onKey)
+      requestAnimationFrame(() => {
+        window.dispatchEvent(new Event('resize'))
+        ref.current?.scrollIntoView({ block: 'end', behavior: 'instant' })
+      })
+    }
+  }, [cover, ref])
+
   const toggle = () => {
-    if (document.fullscreenElement) void document.exitFullscreen()
-    else void ref.current?.requestFullscreen().catch(() => {})
+    if (cover) setCover(false)
+    else if (document.fullscreenElement) void document.exitFullscreen()
+    else if (document.fullscreenEnabled && ref.current) void ref.current.requestFullscreen().catch(() => setCover(true))
+    else setCover(true)
   }
-  return { supported, on, toggle }
+  return { on: native || cover, toggle }
 }
 
 /** Click strips along the outer page edges, plus the board, page edges and shadow behind the pages. */

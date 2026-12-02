@@ -17,7 +17,7 @@ export default function BackToTop() {
       aria-label="Back to top"
       tabIndex={visible ? 0 : -1}
       aria-hidden={!visible}
-      className={`fixed right-4 bottom-4 z-40 inline-flex size-11 items-center justify-center rounded-full border border-line-strong bg-surface/90 text-muted shadow-lg backdrop-blur transition-all duration-300 hover:text-accent sm:right-6 sm:bottom-6 ${
+      className={`back-to-top fixed right-4 bottom-4 z-40 inline-flex size-11 items-center justify-center rounded-full border border-line-strong bg-surface/90 text-muted shadow-lg backdrop-blur transition-all duration-300 hover:text-accent sm:right-6 sm:bottom-6 ${
         visible ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-3 opacity-0'
       }`}
     >

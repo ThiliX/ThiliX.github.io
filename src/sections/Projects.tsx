@@ -104,7 +104,12 @@ export default function Projects() {
             </button>
           ))}
         </div>
-        {view === 'book' && <p className="text-xs text-subtle">Turn the pages: drag a corner, click an edge, swipe or use ← →</p>}
+        {view === 'book' && (
+          <p className="text-xs text-subtle">
+            <span className="[@media(pointer:coarse)]:hidden">Turn the pages: drag a corner, click an edge or use ← →</span>
+            <span className="hidden [@media(pointer:coarse)]:inline">Swipe the pages to turn them, or use the arrows</span>
+          </p>
+        )}
       </Reveal>
 
       {view === 'book' ? null : (

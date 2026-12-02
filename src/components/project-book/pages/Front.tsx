@@ -29,10 +29,11 @@ export function IntroPage({ index }: { index: number }) {
         </div>
       </dl>
       <p className="pb-hint">
-        <span>Drag a corner</span>
-        <span>Click a page edge</span>
-        <span>Swipe</span>
-        <span>
+        <span className="pb-fine">Drag a corner</span>
+        <span className="pb-fine">Click a page edge</span>
+        <span className="pb-coarse">Swipe to turn the page</span>
+        <span className="pb-coarse">Tap a photo to enlarge it</span>
+        <span className="pb-fine">
           <kbd>←</kbd> <kbd>→</kbd>
         </span>
       </p>

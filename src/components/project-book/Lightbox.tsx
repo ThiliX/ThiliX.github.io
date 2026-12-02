@@ -40,11 +40,12 @@ export const useLightbox = () => useContext(LightboxContext)
 /** A full-screen viewer for screenshots and demo videos, opened from the book's pages. */
 export function LightboxProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<{ items: MediaItem[]; index: number } | null>(null)
+  const close = useCallback(() => setState(null), [])
   const open = useCallback((items: MediaItem[], index: number) => setState({ items, index }), [])
   return (
     <LightboxContext.Provider value={open}>
       {children}
-      {state && <Viewer items={state.items} start={state.index} onClose={() => setState(null)} />}
+      {state && <Viewer items={state.items} start={state.index} onClose={close} />}
     </LightboxContext.Provider>
   )
 }
@@ -54,6 +55,9 @@ function Viewer({ items, start, onClose }: { items: MediaItem[]; start: number; 
   const closeRef = useRef<HTMLButtonElement>(null)
   const item = items[index]
   const many = items.length > 1
+  // In full screen the browser shows only the full-screen element, so the viewer must live inside it.
+  const [host] = useState<Element>(() => document.fullscreenElement ?? document.body)
+  const touchRef = useRef<{ x: number; y: number } | null>(null)
   const go = useCallback((d: number) => setIndex((i) => (i + d + items.length) % items.length), [items.length])
 
   useEffect(() => {
@@ -78,8 +82,44 @@ function Viewer({ items, start, onClose }: { items: MediaItem[]; start: number; 
     }
   }, [onClose, go, many])
 
+  // Entering or leaving full screen closes the viewer, so it's never left behind on the page. While it is
+  // open in full screen, Esc closes just the photo where the browser allows it (Chrome, Edge).
+  useEffect(() => {
+    const keyboard = (navigator as { keyboard?: { lock?(keys: string[]): Promise<void>; unlock?(): void } }).keyboard
+    if (document.fullscreenElement) void keyboard?.lock?.(['Escape']).catch(() => {})
+    document.addEventListener('fullscreenchange', onClose)
+    return () => {
+      document.removeEventListener('fullscreenchange', onClose)
+      keyboard?.unlock?.()
+    }
+  }, [onClose])
+
+  // Touch: swipe sideways for the next image, swipe down to close. Ignored while zoomed in or on a video's controls.
+  const onTouchStart = (e: React.TouchEvent) => {
+    const zoomed = (window.visualViewport?.scale ?? 1) > 1.05
+    const t = e.touches[0]
+    touchRef.current = e.touches.length === 1 && !zoomed ? { x: t.clientX, y: t.clientY } : null
+  }
+  const onTouchEnd = (e: React.TouchEvent) => {
+    const start = touchRef.current
+    touchRef.current = null
+    if (!start || (e.target as HTMLElement).closest('video, button')) return
+    const dx = e.changedTouches[0].clientX - start.x
+    const dy = e.changedTouches[0].clientY - start.y
+    if (many && Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.4) go(dx < 0 ? 1 : -1)
+    else if (dy > 70 && dy > Math.abs(dx) * 1.4) onClose()
+  }
+
   return createPortal(
-    <div className="pb-lightbox" role="dialog" aria-modal="true" aria-label={item.caption} onClick={onClose}>
+    <div
+      className="pb-lightbox"
+      role="dialog"
+      aria-modal="true"
+      aria-label={item.caption}
+      onClick={onClose}
+      onTouchStart={onTouchStart}
+      onTouchEnd={onTouchEnd}
+    >
       <figure className="pb-lightbox__figure" onClick={(e) => e.stopPropagation()}>
         {item.kind === 'video' ? (
           <video key={item.src} src={item.src} poster={item.poster} aria-label={item.alt} controls autoPlay muted loop playsInline />
@@ -125,6 +165,6 @@ function Viewer({ items, start, onClose }: { items: MediaItem[]; start: number; 
         </>
       )}
     </div>,
-    document.body,
+    host,
   )
 }

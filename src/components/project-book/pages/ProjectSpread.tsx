@@ -88,7 +88,9 @@ function Visual({ project, no }: { project: Project; no: number }) {
       )}
 
       <figcaption>
-        <span>Fig. {pad(no)}</span> {project.video ? 'Demo recording' : 'Screenshot'} · click to enlarge
+        <span>Fig. {pad(no)}</span> {project.video ? 'Demo recording' : 'Screenshot'} ·{' '}
+          <span className="pb-fine">click</span>
+          <span className="pb-coarse">tap</span> to enlarge
       </figcaption>
     </figure>
   )
