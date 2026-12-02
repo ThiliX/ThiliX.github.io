@@ -54,6 +54,9 @@
   min-height: 0;
   max-height: none;
 }
+.pb--full .pb-leaf__body {
+  overscroll-behavior: contain;
+}
 .pb.pb--full:not(:fullscreen) {
   position: fixed;
   inset: 0;

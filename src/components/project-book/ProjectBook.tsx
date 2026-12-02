@@ -7,7 +7,7 @@ import { BackCover, FrontCover } from './pages/Covers'
 import { ContentsPage, IntroPage } from './pages/Front'
 import { NotesPage, ShowcasePage } from './pages/ProjectSpread'
 import { LightboxProvider } from './Lightbox'
-import { loadSoundPreference, playPageTurn, preloadPageTurn, saveSoundPreference } from './sound'
+import { loadSoundPreference, playPageTurn, preloadPageTurn, saveSoundPreference, unlockSound } from './sound'
 import './project-book.css'
 
 function renderPage(spec: PageSpec, index: number) {
@@ -136,7 +136,14 @@ export default function ProjectBook() {
 
   // Download the recording only for visitors who have the sound on.
   useEffect(() => {
-    if (sound) void preloadPageTurn()
+    if (!sound) return
+    void preloadPageTurn()
+    // With the sound already on from an earlier visit, the first tap anywhere unlocks it for swipes too.
+    const events = ['touchend', 'pointerup', 'click', 'keydown'] as const
+    for (const e of events) window.addEventListener(e, unlockSound, { capture: true, passive: true })
+    return () => {
+      for (const e of events) window.removeEventListener(e, unlockSound, { capture: true })
+    }
   }, [sound])
 
   // On narrow screens the chapter buttons scroll sideways; keep the current one in view.
@@ -152,7 +159,7 @@ export default function ProjectBook() {
     const on = !sound
     setSound(on)
     saveSoundPreference(on)
-    if (on) playPageTurn() // a preview, so the visitor hears what they switched on
+    if (on) playPageTurn(4000) // a preview, so the visitor hears what they switched on
   }
 
   // In a spread, the right-hand page decides which project is "open".

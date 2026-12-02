@@ -269,8 +269,10 @@ const BookContainer = forwardRef<BookHandle, Props>(function BookContainer(
 
     // Touch: the page follows the finger, and the library never sees the touch. Its own handling blocks
     // scrolling everywhere on the book and misreads swipe direction in single-page mode. Sideways moves
-    // turn the page; up/down moves are left to the browser (CSS touch-action: pan-y), so both the website
-    // and long pages scroll normally. Taps still reach links and buttons.
+    // turn the page; up/down moves are left to the browser, so the website and long pages scroll normally.
+    // Thumbs swipe in an arc, so anything up to about 60 degrees off horizontal counts as sideways, and the
+    // browser's scroll is stopped for it. A tap near the page's left or right edge turns it too; taps on
+    // links, buttons and photos are theirs.
     const turner = pf.getFlipController() as unknown as FlipInternals & { start(p: Point): boolean }
     const renderer = pf.getRender() as unknown as { finishAnimation(): void }
     interface Touch0 {
@@ -316,11 +318,14 @@ const BookContainer = forwardRef<BookHandle, Props>(function BookContainer(
       touch.lastT = now
       touch.dx = dx
       if (!touch.dir) {
-        if (Math.hypot(dx, dy) < 8) return
-        if (Math.abs(dx) < Math.abs(dy) * 1.2 || coverFlipRef.current) {
+        // The browser commits to scrolling on the first real movement, so decide just as early.
+        if (Math.hypot(dx, dy) < 4) return
+        // Not cancelable: the page is already scrolling, so this gesture belongs to the scroll.
+        if (Math.abs(dx) < Math.abs(dy) * 0.55 || coverFlipRef.current || !e.cancelable) {
           touch = null
           return
         }
+        e.preventDefault()
         const dir = dx < 0 ? 1 : -1
         if (!reducedMotion) {
           // Still turning from the last swipe? Land that page now, so quick swipes are never ignored.
@@ -340,6 +345,7 @@ const BookContainer = forwardRef<BookHandle, Props>(function BookContainer(
         }
         touch.dir = dir
       }
+      if (e.cancelable) e.preventDefault() // no scrolling while a page is turning
       if (reducedMotion) return
       const { pageWidth, height } = pf.getBoundsRect()
       const moved = Math.max(0, -dx * touch.dir)
@@ -357,12 +363,38 @@ const BookContainer = forwardRef<BookHandle, Props>(function BookContainer(
       lastTouchAt = Date.now()
       if (!touch) return
       e.stopPropagation()
-      const { dir, dx, speed } = touch
+      const { dir, dx, speed, x, y, t } = touch
+      if (!dir) {
+        const el = e.target as HTMLElement
+        const end = e.changedTouches[0]
+        const tap = performance.now() - t < 350 && Math.hypot(end.clientX - x, end.clientY - y) < 10
+        touch = null
+        if (!tap || coverFlipRef.current || pf.getState() !== 'read' || el.closest('a, button, video')) return
+        if ((window.visualViewport?.scale ?? 1) > 1.05) return // zoomed in to read
+        const b = pf.getBoundsRect()
+        const at = ui.getMousePos(x, y).x - b.left
+        const portrait = pf.getOrientation() === 'portrait'
+        const page = pf.getCurrentPageIndex()
+        // The visible paper: one page on the right of the spread, except a closed back cover (left) or a spread.
+        const left = portrait || page === 0 ? b.pageWidth : 0
+        const width = portrait || page === 0 || page >= last ? b.pageWidth : b.pageWidth * 2
+        const zone = Math.min(b.pageWidth * 0.26, 130)
+        const from = at - left
+        if (from < 0 || from > width) return
+        if (from > width - zone && page < last) {
+          e.preventDefault() // no click on whatever the turn uncovers
+          pf.flipNext()
+        } else if (from < zone && page > 0) {
+          e.preventDefault()
+          pf.flipPrev()
+        }
+        return
+      }
       const { pageWidth } = pf.getBoundsRect()
       const toward = -dx * dir
       const flick = -speed * dir
       // A quick flick turns the page; a slow drag must cross a third of it. Flicking back cancels.
-      const complete = dir !== 0 && flick > -0.15 && (toward > pageWidth * 0.33 || (flick > 0.3 && toward > 24))
+      const complete = flick > -0.15 && (toward > pageWidth * 0.25 || (flick > 0.2 && toward > 18))
       if (reducedMotion && complete) {
         touch = null
         if (dir === 1) pf.flipNext()
@@ -380,8 +412,8 @@ const BookContainer = forwardRef<BookHandle, Props>(function BookContainer(
       if (Date.now() - lastTouchAt < 1000) e.stopImmediatePropagation()
     }
     mount.addEventListener('touchstart', onTouchStart, { capture: true, passive: true })
-    mount.addEventListener('touchmove', onTouchMove, { capture: true, passive: true })
-    mount.addEventListener('touchend', onTouchEnd, { capture: true, passive: true })
+    mount.addEventListener('touchmove', onTouchMove, { capture: true, passive: false })
+    mount.addEventListener('touchend', onTouchEnd, { capture: true, passive: false })
     mount.addEventListener('touchcancel', onTouchCancel, { capture: true, passive: true })
     window.addEventListener('mousemove', onGhostMouse, true)
     mount.addEventListener('mousedown', onGhostMouse, true)

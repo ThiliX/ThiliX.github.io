@@ -40,15 +40,37 @@ export function saveSoundPreference(on: boolean) {
 
 function audio(): AudioContext {
   ctx ??= new AudioContext()
-  if (ctx.state === 'suspended') void ctx.resume()
   return ctx
+}
+
+/**
+ * Phones keep audio locked until it is started directly inside a tap, so call this synchronously from
+ * one. It is cheap, and safe to call again: iPhones also re-lock audio after a call or an app switch.
+ */
+export function unlockSound() {
+  try {
+    // iPhones otherwise treat web audio as a ringtone and mute it with the silent switch.
+    const session = (navigator as { audioSession?: { type: string } }).audioSession
+    if (session && session.type !== 'playback') session.type = 'playback'
+    const c = audio()
+    if (c.state === 'running') return
+    void c.resume().catch(() => {})
+    // Older iPhones unlock only when a sound actually starts during the tap: play one silent sample.
+    const silent = c.createBufferSource()
+    silent.buffer = c.createBuffer(1, 1, 22050)
+    silent.connect(c.destination)
+    silent.start()
+  } catch {
+    // Audio isn't available; the book still works silently.
+  }
 }
 
 /** Starts downloading and decoding the sound (once). Call when the sound is switched on. */
 export function preloadPageTurn(): Promise<AudioBuffer | null> {
   buffer ??= fetch(asset('sounds/page-turn.mp3'))
     .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
-    .then((data) => audio().decodeAudioData(data))
+    // Decoded offline, so loading the file never needs the (possibly still locked) audio output.
+    .then((data) => new OfflineAudioContext(1, 1, 44100).decodeAudioData(data))
     .catch(() => {
       buffer = null // allow a retry later
       return null
@@ -56,13 +78,17 @@ export function preloadPageTurn(): Promise<AudioBuffer | null> {
   return buffer
 }
 
-export function playPageTurn() {
-  try {
-    const requested = performance.now()
-    void preloadPageTurn().then((buf) => {
-      // If the file is still loading, don't play a turn sound long after the page has moved.
-      if (!buf || performance.now() - requested > 400) return
+/** `patience`: how long (ms) a turn may wait for the file or the unlock before its sound is skipped. */
+export function playPageTurn(patience = 500) {
+  const requested = performance.now()
+  unlockSound()
+  void preloadPageTurn()
+    .then(async (buf) => {
+      if (!buf) return
       const c = audio()
+      // A locked context's resume() can stay pending until the next tap; the age check below drops it.
+      if (c.state !== 'running') await c.resume()
+      if (performance.now() - requested > patience) return
       let i = Math.floor(Math.random() * CLIPS.length)
       if (i === last) i = (i + 1) % CLIPS.length
       last = i
@@ -84,7 +110,5 @@ export function playPageTurn() {
       src.connect(gain).connect(c.destination)
       src.start(now, start, duration)
     })
-  } catch {
-    // Audio isn't available (or is blocked); turning pages still works silently.
-  }
+    .catch(() => {}) // blocked audio: pages still turn, silently
 }
