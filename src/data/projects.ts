@@ -111,6 +111,45 @@ export const projects: Project[] = [
     repoUrl: 'https://github.com/ThiliX/Servora',
   },
   {
+    id: 'riftpanel',
+    name: 'RiftPanel',
+    category: 'Desktop app · Open source',
+    year: '2026',
+    summary:
+      'A free, open-source Windows comic reader that feels like holding a real book. Pages bend and curl under the mouse on the GPU, a library understands series, and a moving galaxy-and-tendrils theme is drawn by custom shaders. It finds free comics you may legally download, connects to your own Komga and Kavita servers, and keeps every online feature off until you switch it on.',
+    features: [
+      'Realistic GPU page curl, dragged from either corner, with one- or two-page view and right-to-left reading for manga',
+      'Library with series, collections, bookmarks, reading progress and a page organizer; opens CBZ, ZIP, CBR, RAR and image folders',
+      'Discover finds free, legally shareable comics, with a copyright check on every search result',
+      'Clean architecture: a Qt-free core behind view models, and a test that lets only one module open network connections',
+      'Safe with untrusted files and the internet: zip-bomb and path checks, an allow-list checked on every redirect, 403 automated tests',
+    ],
+    tech: ['Python', 'Qt 6', 'PySide6', 'QML', 'GLSL', 'SQLite', 'pytest', 'PyInstaller'],
+    image: 'projects/riftpanel-home.webp',
+    imageAlt:
+      'RiftPanel home screen: the comic being read glows inside an energy sphere above tiles for each part of the app and a shelf of demo comics',
+    status: 'v2.0.0 released',
+    gallery: [
+      {
+        src: 'projects/riftpanel-page-turn.webp',
+        alt: 'A two-page comic spread with the right-hand page curling over mid-turn',
+        caption: 'The GPU page curl, mid-turn',
+      },
+      {
+        src: 'projects/riftpanel-library.webp',
+        alt: 'The library: a grid of demo comic covers with reading progress, and a sidebar of shelves',
+        caption: 'The library, with reading progress on each cover',
+      },
+      {
+        src: 'projects/riftpanel-find-it-elsewhere.webp',
+        alt: 'A "Find it elsewhere" panel listing legal places to borrow, read or buy a comic',
+        caption: 'Find it elsewhere: legal places to borrow or buy a comic',
+      },
+    ],
+    repoUrl: 'https://github.com/ThiliX/RiftPanel',
+    links: [{ label: 'Download v2.0.0', href: 'https://github.com/ThiliX/RiftPanel/releases/tag/v2.0.0' }],
+  },
+  {
     id: 'retro-computer',
     name: "ThiliX's Portfolio XP",
     category: 'Interactive web experience',
